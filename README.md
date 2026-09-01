@@ -106,7 +106,7 @@ example.com  grade B  82/100
 
 ## How do I publish my MCP server so agents can find it?
 
-Three steps, about ten minutes.
+Four steps, about ten minutes.
 
 **1. Write the manifest:** `ard-publish init yourdomain.com`
 
@@ -122,7 +122,22 @@ DNS service records            optional
 
 `Manifest.robots_line()` and `.link_tags()` generate two of those for you.
 
-**3. Verify:** `ard-publish check yourdomain.com`
+**3. Tell a registry it exists:** `ard-publish submit yourdomain.com`
+
+This is the step people skip, and it is the one that decides whether any of the previous
+work is visible. Serving a manifest is not being indexed. Registries crawl domain lists they
+chose; one public registry crawls a top-100,000 list, so a domain outside it is invisible to
+that registry indefinitely.
+
+Nothing is taken on your word: the manifest is fetched from your domain at that moment, so a
+submission cannot list anything you do not actually publish. If you have an MCP server and
+never wrote a manifest, submit the endpoint instead and skip steps 1 and 2 entirely:
+
+```bash
+ard-publish submit https://yourdomain.com/mcp
+```
+
+**4. Verify:** `ard-publish check yourdomain.com`
 
 ## The mistake that costs you everything
 

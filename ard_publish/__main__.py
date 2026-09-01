@@ -76,6 +76,8 @@ def _init(domain: str) -> int:
     print("# and in your <head>:", file=sys.stderr)
     for line in m.link_tags().splitlines():
         print("#   " + line, file=sys.stderr)
+    print(f"#\n# Then: ard-publish validate .well-known/ard.json", file=sys.stderr)
+    print(f"# And once it is live:  ard-publish submit {domain}", file=sys.stderr)
     return 0
 
 
@@ -83,6 +85,9 @@ def _validate(path: str) -> int:
     problems = validate(json.load(open(path)))
     if not problems:
         print("valid, publishable")
+        print("\nnext: serve it, then `ard-publish submit <your-domain>` so a registry "
+              "has actually seen it. Publishing and being indexed are different things.",
+              file=sys.stderr)
         return 0
     print(f"{len(problems)} problem(s):")
     for p in problems:
@@ -110,6 +115,11 @@ def _check(domain: str) -> int:
             print(f"    {q['query']!r}: " + (f"you rank {rank}" if rank else "you are not returned"))
             for a in q.get("ahead_of_you", [])[:3]:
                 print(f"       ahead: {a['name']}  ({a['has_that_you_may_not']})")
+    ix = d.get("indexable")
+    if ix and ix.get("ready"):
+        print(f"\n  not in this index yet, and your manifest already parsed here "
+              f"({ix['entries']} entr{'y' if ix['entries'] == 1 else 'ies'}).")
+        print(f"    {ix['how']['cli']}")
     print("\n  next:")
     for i, r_ in enumerate(d["recommendations"], 1):
         print(f"    {i}. {r_}")
@@ -132,6 +142,7 @@ def _generate(domain: str) -> int:
         print(f"#   {ev['entry']}: {ev['because']}", file=sys.stderr)
     if d.get("hosted_at"):
         print(f"# also hosted at {d['hosted_at']} until you serve your own", file=sys.stderr)
+    print(f"#\n# Then: ard-publish submit {domain}", file=sys.stderr)
     return 0
 
 
@@ -147,6 +158,9 @@ def _submit(target: str) -> int:
         if d.get("verified_tools") is not None:
             print(f"  verified tools: {d['verified_tools']}  "
                   f"{', '.join(d.get('tools', [])[:8])}")
+        host = target.split("//")[-1].split("/")[0] if "//" in target else target
+        print(f"\nnext: ard-publish check {host}   (which registries return you, and who "
+              f"outranks you)", file=sys.stderr)
         return 0
     print(f"{st or 'not indexed'}: {d.get('detail', '')}")
     return 1
