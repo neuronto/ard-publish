@@ -68,6 +68,7 @@ ard-publish check example.com                         # check it for real
 ard-publish generate example.com                      # build one from what you already serve
 ard-publish submit https://example.com/mcp            # index an MCP server, verified by handshake
 ard-publish submit example.com                        # index a domain that serves a manifest
+ard-publish status <id|endpoint|domain>               # where a submission stands
 ard-publish claim example.com                         # DNS TXT record proving you own the domain
 ard-publish verify example.com                        # verify it, receive a key
 ```
@@ -136,6 +137,12 @@ never wrote a manifest, submit the endpoint instead and skip steps 1 and 2 entir
 ```bash
 ard-publish submit https://yourdomain.com/mcp
 ```
+
+A submission that cannot be verified right now is not dropped. The registry keeps it,
+answers `pending` with the exact response your endpoint gave, and retries on its own
+schedule for about two and a half days, so a deploy that was a minute late or a
+server that was down when you typed the command still ends up indexed with no second
+command from you. `ard-publish status <id>` (the id is printed) shows where it stands.
 
 **4. Verify:** `ard-publish check yourdomain.com`
 

@@ -5,6 +5,7 @@
   ard-publish check <domain>             audit: discovery, conformance, coverage, competition
   ard-publish generate <domain>          have a manifest generated from what the domain serves
   ard-publish submit <endpoint|domain>   index an MCP endpoint or a manifest-serving domain
+  ard-publish status <id|endpoint|domain>  where a submission stands (it is retried for days)
   ard-publish claim <domain>             get the DNS TXT record that proves you own it
   ard-publish verify <domain>            verify the record and receive a key
 
@@ -26,7 +27,7 @@ REGISTRY = os.getenv("ARD_REGISTRY", "https://neuronto.com").rstrip("/")
 
 def _call(path: str, payload: dict) -> dict:
     """POST to the registry. A refusal is returned as data, never raised."""
-    headers = {"content-type": "application/json", "user-agent": "ard-publish/1.1"}
+    headers = {"content-type": "application/json", "user-agent": "ard-publish/1.2"}
     key = os.getenv("ARD_KEY", "").strip()
     if key:
         headers["authorization"] = f"Bearer {key}"
@@ -162,8 +163,48 @@ def _submit(target: str) -> int:
         print(f"\nnext: ard-publish check {host}   (which registries return you, and who "
               f"outranks you)", file=sys.stderr)
         return 0
+    sub = d.get("submission") or {}
+    if st == "pending" and sub:
+        # Not indexed yet, and not lost either: the registry keeps the submission
+        # and retries it on its own schedule. Say what it saw and where to look.
+        print(f"pending: {d.get('refusal') or d.get('reason') or 'not verified yet'}. "
+              f"{d.get('detail', '')}")
+        ev = d.get("evidence")
+        if ev:
+            print(f"  your endpoint answered: {json.dumps(ev)[:300]}")
+        print(f"  the registry will retry {sub.get('attempts_left', '?')} more times, "
+              f"next in {sub.get('next_attempt_in_s', '?')}s; nothing to resend")
+        print(f"  watch it: ard-publish status {sub.get('id', '')}", file=sys.stderr)
+        return 3
     print(f"{st or 'not indexed'}: {d.get('detail', '')}")
     return 1
+
+
+def _status(target: str) -> int:
+    """A submission id from `submit`, or the endpoint or domain that was submitted."""
+    import re
+    import urllib.parse
+    if re.fullmatch(r"[0-9a-f]{12}", target):
+        path = f"/submit/status/{target}"
+    elif target.startswith("http"):
+        path = "/submit/status?endpoint=" + urllib.parse.quote(target, safe="")
+    else:
+        path = "/submit/status?domain=" + urllib.parse.quote(target, safe="")
+    req = urllib.request.Request(REGISTRY + path, headers={"user-agent": "ard-publish/1.2"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            d = json.loads(r.read().decode() or "{}")
+    except urllib.error.HTTPError as e:
+        print(f"{'no such submission' if e.code == 404 else 'http_' + str(e.code)}", file=sys.stderr)
+        return 2
+    print(f"{d.get('status')}: {d.get('target')}  (attempt {d.get('attempts')})")
+    if d.get("note"):
+        print(f"  {d['note']}")
+    if d.get("reason") and d.get("status") != "indexed":
+        print(f"  last reason: {d['reason']}")
+    if d.get("evidence"):
+        print(f"  last answer from your side: {json.dumps(d['evidence'])[:300]}")
+    return 0 if d.get("status") == "indexed" else 3
 
 
 def _claim(domain: str) -> int:
@@ -200,7 +241,8 @@ def main() -> int:
         return 2
     cmd, arg = sys.argv[1], sys.argv[2]
     cmds = {"init": _init, "validate": _validate, "check": _check,
-            "generate": _generate, "submit": _submit, "claim": _claim, "verify": _verify}
+            "generate": _generate, "submit": _submit, "status": _status,
+            "claim": _claim, "verify": _verify}
     fn = cmds.get(cmd)
     if fn is None:
         print(f"unknown command {cmd!r}\n\n" + __doc__.strip())
